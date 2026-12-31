@@ -33,11 +33,35 @@ button,a,summary{touch-action:manipulation}
 .menu a[aria-current]{background:var(--board);color:var(--chalk)}
 .pick{display:none}
 
+/* 計算機／考點整理 分頁 */
+.tabs{display:flex;gap:4px;margin:0 0 12px}
+.tabs button{border:0;border-bottom:3px solid transparent;background:none;padding:3px 9px 4px;font:700 18px/1.4 var(--kai);color:var(--ink-soft);cursor:pointer}
+.tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--board)}
+
+/* 考點頁 */
+.note .desk{grid-template-columns:minmax(0,1fr)}
+.note .side{display:none}
+.note .answer{display:block}
+.note .answer h2{font-size:19px}
+.q{margin:2px 0 12px;font:18px/1.55 var(--work);max-width:62em}
+.links{display:flex;flex-wrap:wrap;gap:7px 8px;align-items:center}
+.links span{font-size:14.5px;color:var(--ink-soft);margin-right:3px}
+.cols{columns:2 420px;column-gap:56px}
+.cols section{break-inside:avoid}
+.cols section{padding-bottom:var(--u)}
+.paper .cols h3{margin-top:0}
+.paper sup sub{font-size:.82em}
+.src{font:14px/1 var(--ui);color:var(--ink-soft);margin-left:9px;white-space:nowrap}
+.key{color:var(--red);font-weight:700}
+.paper .grid td,.paper .grid th{white-space:normal;vertical-align:top;overflow-wrap:break-word}
+.paper .grid td:first-child{white-space:nowrap}
+
 /* 黑板：標題與公式 */
 main{padding:20px 20px 60px 0;min-width:0}
 .board{background:var(--board);color:var(--chalk);padding:20px 28px 22px;border-bottom:6px solid #a9793f;min-width:0}
 .board h1{font:700 27px/1.3 var(--kai);margin:0}
 .board p{margin:4px 0 0;color:var(--chalk-dim);font-size:15px;max-width:60em}
+[hidden]{display:none!important}
 .fx{margin-top:14px;display:flex;flex-wrap:wrap;gap:12px 44px;align-items:center;overflow-x:auto}
 .fx math{font-family:var(--math);font-size:25px}
 
@@ -144,6 +168,9 @@ input[aria-invalid=true]{border-color:var(--red);background:#fdf3f3}
   .app{display:block}
   .menu{display:none}
   .pick{display:block;padding:12px 12px 0}
+  .tabs{margin-bottom:8px}.tabs button{min-height:44px;padding:4px 12px;font-size:19px}
+  .q{font-size:17px}
+  .paper .grid{margin-left:12px}
   .pick select{width:100%;height:48px;padding:0 10px;border:1.5px solid var(--edge);border-radius:4px;background:#fff;font-size:17px}
   main{padding:12px 12px 36px}
   .board{padding:15px 16px 17px}
@@ -169,6 +196,8 @@ input[aria-invalid=true]{border-color:var(--red);background:#fdf3f3}
   .two.one,.two.stack{padding-left:36px}
 }
 @media (max-width:480px){
+  .cols{columns:1}
+  .paper .grid{margin-left:0}
   .board h1{font-size:22px}
   .board p{font-size:14.5px}
   .paper{--u:34px;padding-left:14px;padding-right:14px;font-size:16.5px}
@@ -182,7 +211,7 @@ input[aria-invalid=true]{border-color:var(--red);background:#fdf3f3}
 }
 @media print{
   body{background:#fff}
-  .app{display:block}.menu,.pick,.samples,.tools,.pt button{display:none}
+  .app{display:block}.menu,.pick,.samples,.tools,.pt button,.links{display:none}
   main{padding:0}
   .board{background:none;color:#000;padding:0 0 10px;border-bottom:2px solid #000}.board p{color:#333}
   .desk{display:block}.side{position:static;max-height:none;overflow:visible}
@@ -191,9 +220,9 @@ input[aria-invalid=true]{border-color:var(--red);background:#fdf3f3}
 </style>
 </head>
 <body>
-<div class="app">
-  <nav class="menu" id="menu" aria-label="公式選單"></nav>
-  <div class="pick"><select id="pick" aria-label="選擇公式"></select></div>
+<div class="app" id="app">
+  <nav class="menu" aria-label="選單"><div class="tabs"></div><div id="menu"></div></nav>
+  <div class="pick"><div class="tabs"></div><select id="pick" aria-label="選擇頁面"></select></div>
   <main>
     <header class="board"><h1 id="title"></h1><p id="desc"></p><div class="fx" id="fx"></div></header>
     <div class="desk">
@@ -579,23 +608,101 @@ function rsaPow(v,ek,inp,out){
   if(out==='M'&&V.every(x=>x>=1n&&x<=26n))ans.push(['換成字母（1 = A 到 26 = Z）',V.map(x=>String.fromCharCode(64+Number(x))).join('')]);
   return{ans,raw:{V},work:s}}
 
+
+/* ───────── 考點整理 ───────── */
+const src=x=>`<span class="src">${x}</span>`, key=x=>`<span class="key">${x}</span>`;
+const sec=(h,s,...l)=>`<section><h3>${h}${s?src(s):''}</h3>${l.map(x=>x.startsWith('<div')?x:ln(x)).join('')}</section>`;
+const grid=(h,rows)=>`<div class="scroll"><table class="grid"><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(a=>`<tr>${a.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const yA=S_('y',it('A')),yB=S_('y',it('B')),xA=S_('x',it('A')),xB=S_('x',it('B')),dA=S_('d',it('A')),eA=S_('e',it('A')),nA=S_('n',it('A'));
+const c1=S_('c',1),c2=S_('c',2),HM=`${it('H')}(${it('M')})`,phn=`${it('φ')}(${it('n')})`,neg=sup('−1');
+const _=Object.fromEntries([...'npqedCMSPgxykmrtshK'].map(c=>[c,it(c)]));
+const LEGEND=ln('「」內是課本原句。標「補充」的內容不在課本掃描頁內。','no-note');
+const NOTES=[
+{id:'note-q1',name:'Q1 RSA 與簽章',title:'Q1：RSA 與 HASH 簽章',desc:'A 用自己的祕密金鑰對 H(M) 簽章一次，B、C、D 用 A 的公開金鑰各自驗證。',
+ fx:[pw(mi('C'),mi('M'),mi('e'),mi('n')),pw(mi('M'),mi('C'),mi('d'),mi('n')),mathx(mi('S'),eq,msup(mr(mi('H'),par(mi('M'))),msub(mi('d'),mi('A'))),mmod(msub(mi('n'),mi('A'))))],
+ q:'Say your understanding for RSA systems, and give your signature scheme using HASH function to guarantee the authentication request from side A (sender) to sides B, C, and D.',
+ links:['rsa-key','rsa-enc','rsa-dec','rsa-thm','rsa-sign','rsa-verify'],
+ body:()=>`<div class="cols">`+
+  sec('① 金鑰產生','p.5-8、5-9',`選兩個大質數 ${_.p}、${_.q}，${_.n} = ${_.p}×${_.q}`,`${phn} = (${_.p}−1)(${_.q}−1)`,`選 ${_.e}，和 ${phn} 互質`,`求 ${_.d}，使 ${_.e}×${_.d} ≡ 1 (mod ${phn})`,`公開 (${_.e}, ${_.n})，保密 ${_.d}`)+
+  sec('② 加密和簽章，用的金鑰相反','',grid(['動作','用誰的金鑰'],[['加密',key('收方的公開金鑰')],['解密','收方的祕密金鑰'],['簽章',key('發方的祕密金鑰')],['驗章','發方的公開金鑰']]))+
+  sec('③ 安全度','p.5-9',`「RSA 的安全度是基於大整數 n=p*q 中的 p 和 q 是不易被質因數分解出來的。」`)+
+  sec('④ 簽章流程','p.5-14',`A 取摘要：${_.h} = ${HM}`,`A 簽章：${_.S} = ${_.h}${sup(dA)} mod ${nA}`,`A 把 ${_.M} ‖ ${_.S} 送給 B、C、D`,`收方還原：${_.h}′ = ${_.S}${sup(eA)} mod ${nA}`,`收方對收到的 ${_.M} 重算 ${HM}`,`兩者相同就接受，不相同就拒絕`)+
+  sec('⑤ 保證了什麼','補充',grid(['性質','達成','理由'],[['鑑別性','是',`只有 A 有 ${dA}`],['完整性','是',`${_.M} 一改，${HM} 就不同`],['不可否認性','是','可向第三方證明是 A 簽的'],['機密性',key('否'),`${_.M} 以明文傳送`]]))+
+  sec('⑥ 為什麼要先 HASH','補充',`RSA 只能處理小於 ${_.n} 的數，長訊息要先壓短`,`直接簽 ${_.M} 會被偽造：任選 ${_.S}，令 ${_.M} = ${_.S}${sup(_.e)} mod ${_.n} 就能通過`,'HASH 要有單向性和抗碰撞性')+
+  `</div>`},
+
+{id:'note-q2',name:'Q2 DLP',title:'Q2：DLP 與共同金鑰加解密',desc:'由 y = gˣ mod P 反求 x 很難，所以 y 可以公開。A、B 各自算出同一把 K，再用 K 加解密。',
+ fx:[mathx(msub(mi('K'),mi('AB')),eq,msup(par(msub(mi('y'),mi('B'))),msub(mi('x'),mi('A'))),eq,msup(par(msub(mi('y'),mi('A'))),msub(mi('x'),mi('B'))),mmod(mi('P')))],
+ q:'Say your knowledge for DLP (Discrete Logarithm problem) to encrypt a message m using E_K(m) from side A, and decrypt the ciphertext C = E_K(m), of D_K(C) = m, when arriving the destination side B.',
+ links:['dlp','pubkey','dh'],
+ body:()=>`<div class="cols">`+
+  sec('① DLP 是什麼','補充',`已知 ${_.g}、${_.P}、${_.y}，求 ${_.y} = ${_.g}${sup(_.x)} mod ${_.P} 的 ${_.x}`,`由 ${_.x} 算 ${_.y} 容易`,`${_.P} 夠大時，由 ${_.y} 求 ${_.x} 沒有已知的快速算法`,`${_.x} 是祕密金鑰，${_.y} 是公開金鑰`)+
+  sec('② 作答步驟','第 5、6 步見 p.5-8',`1. 公開大質數 ${_.P} 和生成數 ${_.g}`,`2. A 選 ${xA}、公開 ${yA}；B 選 ${xB}、公開 ${yB}`,`3. A 算 ${S_('K',it('AB'))} = (${yB})${sup(xA)} mod ${_.P}`,`4. A 加密：${_.C} = ${S_('E',_.K)}(${_.m})，傳給 B`,`5. B 算 ${it('Z')} = (${yA})${sup(xB)} mod ${_.P}`,`6. B 解密：${_.m} = ${S_('D',_.K)}(${_.C})`)+
+  sec('③ 必背推導：兩把金鑰相同','p.5-8',`${S_('K',it('AB'))} = (${yB})${sup(xA)} mod ${_.P}`,`　 = (${_.g}${sup(xB)})${sup(xA)} mod ${_.P}`,`　 = (${_.g}${sup(xA)})${sup(xB)} mod ${_.P}`,`　 = (${yA})${sup(xB)} mod ${_.P} = ${it('Z')}`)+
+  sec('④ 安全性','補充',`竊聽者看得到 ${_.g}、${_.P}、${yA}、${yB}、${_.C}，沒有 ${xA} 或 ${xB} 就算不出 ${_.K}`,`弱點：${key('中間人攻擊')}，因為沒有鑑別對方身分`,'對策：對交換的公開金鑰做數位簽章（接回 Q1）')+
+  `</div>`},
+
+{id:'note-q3',name:'Q3 ElGamal',title:'Q3：ElGamal 公開金鑰系統',desc:'每次加密都選新的隨機數 r。c₁ 讓收方算回 k，c₂ 是被 k 遮住的訊息。',
+ fx:[mathx(msub(mi('c'),mn(1)),eq,msup(mi('g'),mi('r')),mmod(mi('p'))),mathx(msub(mi('c'),mn(2)),eq,mi('k'),mo('·'),mi('m'),mmod(mi('p'))),mathx(mi('m'),eq,msup(par(msup(msub(mi('c'),mn(1)),msub(mi('x'),mi('B')))),mr(mo('−'),mn(1))),mo('·'),msub(mi('c'),mn(2)),mmod(mi('p')))],
+ q:'Give the possible memory for ElGamal public key systems.',
+ links:['pubkey','eg-enc','eg-dec','inv'],
+ body:()=>`<div class="cols">`+
+  sec('① 參數','p.5-10',`${_.g}：生成數（Generator），${_.p}：大質數（Prime），都公開`,`${xB}：B 的祕密金鑰`,`${yB} = ${_.g}${sup(xB)} mod ${_.p}：B 的公開金鑰`,'1984 年由 ElGamal 提出')+
+  sec('② A 加密','p.5-11',`1. 選隨機數 ${_.r}`,`2. 使用金鑰 ${_.k} = ${yB}${sup(_.r)} mod ${_.p}`,`3. ${c1} = ${_.g}${sup(_.r)} mod ${_.p}，${c2} = ${_.k}·${_.m} mod ${_.p}`,`4. 傳送 (${c1}, ${c2}) 給 B`)+
+  sec('③ B 解密，推導要會寫','p.5-11',`(${c1}${sup(xB)})${neg}·${c2} mod ${_.p}`,`　 = ((${_.g}${sup(_.r)})${sup(xB)})${neg}·${c2} mod ${_.p}`,`　 = (${yB}${sup(_.r)})${neg}·${c2} mod ${_.p}`,`　 = ${_.k}${neg}·${_.k}·${_.m} mod ${_.p} = ${_.m}`)+
+  sec('④ 注意 r','補充',`${key(`${_.r} 不可重複使用`)}：${_.k} 會相同，知道一則訊息就能算出另一則`,`${_.r} 不可為 0：${_.k} = 1，${c2} 就等於明文`,'同一明文每次加密的結果都不同')+
+  sec('⑤ 三種系統比較','補充',grid(['系統','難題','用途'],[['RSA','質因數分解','加密、簽章'],['DH','離散對數','建立共同金鑰'],['ElGamal','離散對數','加密，密文是 2 個數']]))+
+  `</div>`},
+
+{id:'note-ss',name:'祕密分享',title:'祕密分享：(t, n)-Threshold',desc:'把祕密 S 藏在 t−1 次多項式的常數項，湊滿 t 個點就能還原 S = f(0)。',
+ fx:[mathx(mi('f'),par(mi('x')),eq,big('∑',mi('i')),msub(mi('y'),mi('i')),big('∏',jne),mfrac(mr(mi('x'),mo('−'),xj),mr(xi,mo('−'),xj)),mmod(mi('p')))],
+ links:['lagrange','secret','share','inv'],
+ body:()=>`<div class="cols">`+
+  sec('① 定義','p.3-25','「只要集合其中的 t(t≤n) 份，就可以解讀出原來全部的機密訊息。」','「若是集合少於 t 份的部份機密，無論如何都無法得到原來全部的機密訊息。」')+
+  sec('② 份數和次數','p.3-25','兩點決定一條直線，三點決定二次曲線',`${key(`${_.t} 份對應 ${_.t}−1 次多項式`)}`,`每人持有一點 (${it('ID')}, ${_.s})，祕密 ${_.S} = ${it('f')}(0)`)+
+  sec('③ 求 f(x) 的步驟','p.3-26、3-28',`1. ${S_('d',it('i'))} = Π(${S_('x',it('i'))}−${S_('x',it('j'))})`,`2. 求 ${S_('d',it('i'))} 的反元素，${S_('C',it('i'))} = ${S_('y',it('i'))}·${S_('d',it('i'))}${neg}`,`3. 展開 Π(${X}−${S_('x',it('j'))})，乘上 ${S_('C',it('i'))}`,'4. 合併同次項，常數項就是 S')+
+  sec('④ 只問 S 時的速算','補充',`${S_('N',it('i'))} = Π(0−${S_('x',it('j'))})`,`${_.S} = Σ${S_('C',it('i'))}${S_('N',it('i'))} mod ${_.p}，不必展開 ${it('f')}(${X})`)+
+  sec('⑤ 容易算錯的地方','補充',`mod ${_.p} 不能直接除，要乘反元素`,`負數先加 ${_.p} 的倍數，變成 0 到 ${_.p}−1`,`${_.p} 要大於祕密 ${_.S}，也要大於人數 ${_.n}`)+
+  `</div>`},
+];
+const NOTE_OF={'RSA':'note-q1','離散對數':'note-q2','ElGamal':'note-q3','祕密分享':'note-ss'};
+
 /* ───────── 畫面 ───────── */
 const $=s=>document.querySelector(s),state={};let cur;
 const copy=o=>JSON.parse(JSON.stringify(o),(k,v)=>typeof v==='number'?''+v:v);
-const groups=[...new Set(CALC.map(c=>c.g))];
-$('#menu').innerHTML=groups.map(g=>`<h2>${g}</h2>${CALC.filter(c=>c.g===g).map(c=>`<a href="#${c.id}">${c.name}</a>`).join('')}`).join('');
-$('#pick').innerHTML=groups.map(g=>`<optgroup label="${g}">${CALC.filter(c=>c.g===g).map(c=>`<option value="${c.id}">${g}：${c.name}</option>`).join('')}</optgroup>`).join('');
+const groups=[...new Set(CALC.map(c=>c.g))],isNote=()=>!!cur.body,last={calc:CALC[0].id,note:NOTES[0].id};
+function menu(){
+  const note=isNote(),link=c=>`<a href="#${c.id}" ${c===cur?'aria-current="page"':''}>${c.name}</a>`,opt=(c,g)=>`<option value="${c.id}">${g?g+'：':''}${c.name}</option>`;
+  for(const e of document.querySelectorAll('.tabs'))e.innerHTML=`<button type="button" data-t="calc" aria-pressed="${!note}">計算機</button><button type="button" data-t="note" aria-pressed="${note}">考點整理</button>`;
+  $('#menu').innerHTML=note?NOTES.map(link).join(''):groups.map(g=>`<h2>${g}</h2>${CALC.filter(c=>c.g===g).map(link).join('')}`).join('');
+  $('#pick').innerHTML=note?NOTES.map(c=>opt(c)).join(''):groups.map(g=>`<optgroup label="${g}">${CALC.filter(c=>c.g===g).map(c=>opt(c,g)).join('')}</optgroup>`).join('');
+  $('#pick').value=cur.id}
 $('#pick').onchange=e=>go(e.target.value);
-$('#menu').onclick=e=>{const a=e.target.closest('a');if(a&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();go(a.hash.slice(1))}};
+$('#app').addEventListener('click',e=>{
+  const t=e.target.closest('.tabs button'),a=e.target.closest('a[href^="#"]');
+  if(t){if((t.dataset.t==='note')!==isNote())go(t.dataset.t==='note'?NOTE_OF[cur.g]||last.note:last.calc)}
+  else if(a&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();go(a.hash.slice(1))}});
 function go(id){try{history.pushState(null,'','#'+id)}catch{}show(id)}
 
 function show(id){
-  cur=CALC.find(c=>c.id===id)||CALC[0];
-  state[cur.id]??=copy(cur.samples[0][1]);
+  cur=[...CALC,...NOTES].find(c=>c.id===id)||CALC[0];
+  const note=isNote();last[note?'note':'calc']=cur.id;
   document.title=`${cur.title}｜密碼學計算機`;
-  $('#title').textContent=cur.title;$('#desc').textContent=cur.desc;$('#fx').innerHTML=cur.fx.join('');$('#pick').value=cur.id;
-  document.querySelectorAll('#menu a').forEach(a=>a.hash==='#'+cur.id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
-  form();calc();fit();scrollTo(0,0)}
+  $('#title').textContent=cur.title;$('#desc').textContent=cur.desc;$('#fx').innerHTML=cur.fx.join('');$('#fx').hidden=!cur.fx.length;
+  $('#app').classList.toggle('note',note);$('#paper').setAttribute('aria-label',note?'考點':'計算過程');
+  menu();
+  if(note)noteView();else{state[cur.id]??=copy(cur.samples[0][1]);$('#answer').hidden=false;form();calc()}
+  fit();scrollTo(0,0)}
+
+function noteView(){
+  $('#form').innerHTML='';
+  const L=cur.links.map(i=>CALC.find(c=>c.id===i));
+  $('#answer').hidden=!cur.q&&!L.length;
+  $('#answer').innerHTML=(cur.q?`<h2>題目</h2><p class="q" lang="en">${cur.q}</p>`:'')+(L.length?`<div class="links"><span>用計算機練習</span>${L.map(c=>`<button type="button" class="btn" data-go="${c.id}">${c.g==='RSA'||c.g==='ElGamal'?c.g+' ':''}${c.name}</button>`).join('')}</div>`:'');
+  $('#paper').innerHTML=tidy(cur.body())+(L.length?LEGEND:'')}
+$('#answer').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
+// 等號和取餘數不和後面的數字拆開
+const tidy=s=>s.replace(/ (=|→|≡|mod) /g,' $1\u00a0').replace(/, /g,',\u00a0');
 
 function form(){
   const v=state[cur.id],esc=s=>String(s??'').replace(/[&"<>]/g,c=>`&#${c.charCodeAt(0)};`);
@@ -632,7 +739,7 @@ function calc(){
     const r=cur.run(state[cur.id]);
     $('#answer').innerHTML=`<h2>答案</h2><dl>${r.ans.map(([l,x,c])=>`<div><dt>${l}</dt><dd class="${c||''}">${x}</dd></div>`).join('')}</dl>${r.next?`<button type="button" class="btn" id="next">${r.next.label}</button>`:''}${r.warn?`<p class="warn">${r.warn}</p>`:''}`;
     if(r.next)$('#next').onclick=()=>{state[r.next.to]=copy(r.next.v);go(r.next.to)};
-    $('#paper').innerHTML=`<h2>計算過程</h2>${r.work.replace(/ (=|→|≡|mod) /g,' $1\u00a0').replace(/, /g,',\u00a0')}`;fit();
+    $('#paper').innerHTML=`<h2>計算過程</h2>${tidy(r.work)}`;fit();
   }catch(e){
     if(!(e instanceof Bad))throw e;
     const el=document.getElementById('f-'+e.field);if(el&&clean(el.value))el.setAttribute('aria-invalid','true');
